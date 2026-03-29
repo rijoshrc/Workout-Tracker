@@ -1,0 +1,511 @@
+# **1. Product Overview**
+
+**App Type:**
+Offline-first mobile workout tracker
+
+**Core Goal:**
+Allow users to quickly log workouts, track progress, and stay motivated through simple milestone-based feedback.
+
+**Key Principles:**
+
+* No backend required
+* No authentication required
+* Fully functional offline
+* Fast interaction (<2s per action)
+* Minimal UI with futuristic design
+* No AI in v1
+* Static exercise library + custom exercises
+
+---
+
+# **2. Feature List**
+
+## **Core Features**
+
+* User onboarding (basic profile)
+* Static exercise library (icon-based)
+* Custom exercise creation
+* Workout creation (manual)
+* Workout logging (sets, reps, weight)
+* Progress tracking (history + simple graphs)
+* Local data storage (SQLite)
+
+---
+
+## **UX Features**
+
+* Auto-fill previous set values
+* Repeat last set (one tap)
+* Inline editing (no modals)
+* Fast add exercise (bottom sheet + search)
+
+---
+
+## **Motivation Features**
+
+* Confetti animations on:
+
+  * workout completion
+  * first workout
+  * weekly milestone
+  * monthly milestone
+
+---
+
+## **Optional (but included in v1 scope)**
+
+* Export data (JSON)
+* Reset app
+
+---
+
+# **3. User Stories**
+
+## **A. Onboarding**
+
+**US-01: Complete onboarding**
+
+* User enters:
+
+  * age
+  * goal (strength / muscle / fat loss)
+  * environment (gym / home / bodyweight)
+  * equipment (if home)
+* Data is stored locally
+* User is redirected to Home
+
+---
+
+**US-02: Fast onboarding**
+
+* No login required
+* Completed within 60 seconds
+* No API calls
+
+---
+
+## **B. Exercise Library**
+
+**US-03: Browse exercises**
+
+* View categorized exercise list
+* Each exercise has:
+
+  * name
+  * icon (no real images)
+
+---
+
+**US-04: Search exercises**
+
+* User can search by name
+
+---
+
+**US-05: Add exercise to workout**
+
+* Tap → instantly added
+* No confirmation screen
+
+---
+
+## **C. Custom Exercises**
+
+**US-06: Create custom exercise**
+
+* Inputs:
+
+  * name (required)
+  * tracking type:
+
+    * reps only
+    * weight + reps
+* Saved locally
+* Appears in exercise list
+
+---
+
+## **D. Workout Management**
+
+**US-07: Start workout**
+
+* User can:
+
+  * start empty workout
+  * continue last workout
+  * use template (optional)
+
+---
+
+**US-08: Create workout template**
+
+* User selects exercises
+* Saves as reusable workout
+
+---
+
+## **E. Workout Logging**
+
+**US-09: Log sets quickly**
+
+* Inline inputs (no modal)
+* Auto-fill previous values
+
+---
+
+**US-10: Repeat last set**
+
+* One tap duplicates previous set
+
+---
+
+**US-11: Adaptive input UI**
+
+* Reps-only → single input
+* Weight+reps → dual input
+
+---
+
+**US-12: Add exercise during workout**
+
+* Bottom sheet opens
+* Search + select
+* Adds instantly
+
+---
+
+## **F. Workout Completion & Feedback**
+
+**US-13: Finish workout**
+
+* Save workout locally
+* Show summary:
+
+  * total exercises
+  * total sets
+
+---
+
+**US-14: Confetti on completion**
+
+* Small animation (≤1s)
+* Message: “Workout Complete”
+
+---
+
+## **G. Milestones & Motivation**
+
+**US-15: First workout celebration**
+
+* Trigger when totalWorkouts === 1
+* Confetti + message
+
+---
+
+**US-16: Weekly milestone**
+
+* Trigger when workoutsThisWeek ≥ threshold (e.g., 3)
+* Show message + confetti
+
+---
+
+**US-17: Monthly milestone**
+
+* Trigger when workoutsThisMonth ≥ threshold
+* Larger celebration
+
+---
+
+**US-18: Non-intrusive animations**
+
+* Duration < 1.5 seconds
+* Does not block interaction
+
+---
+
+## **H. Progress Tracking**
+
+**US-19: View workout history**
+
+* List by date
+* Tap → details
+
+---
+
+**US-20: Track exercise progress**
+
+* Graph:
+
+  * weight over time
+* Highlight personal best
+
+---
+
+## **I. Settings**
+
+**US-21: Edit profile**
+
+* Update onboarding data
+
+---
+
+**US-22: Export data**
+
+* Export all data as JSON
+
+---
+
+**US-23: Reset app**
+
+* Clear all stored data
+
+---
+
+# **4. Application Flow**
+
+---
+
+## **Flow 1: First Launch**
+
+```text
+App Launch
+   ↓
+Check if user profile exists
+   ↓ NO
+Onboarding
+   ↓
+Save profile (local DB)
+   ↓
+Generate default structure (static)
+   ↓
+Navigate → Home
+```
+
+---
+
+## **Flow 2: Returning User**
+
+```text
+App Launch
+   ↓
+Load local data
+   ↓
+Navigate → Home
+```
+
+---
+
+## **Flow 3: Home Screen**
+
+**UI:**
+
+* Start Workout (primary)
+* Continue Last Workout
+* Weekly stats
+* Monthly stats
+
+---
+
+## **Flow 4: Start Workout**
+
+```text
+Tap Start Workout
+   ↓
+Create new workout record
+   ↓
+Navigate → Workout Screen
+```
+
+---
+
+## **Flow 5: Workout Screen (Core Loop)**
+
+```text
+Workout Screen
+   ↓
+User actions:
+   - Add Set
+   - Repeat Set
+   - Edit Set
+   - Add Exercise
+   - Finish Workout
+```
+
+---
+
+### Add Set:
+
+```text
+Tap "+ Add Set"
+   ↓
+Prefill previous values
+   ↓
+User edits (optional)
+   ↓
+Auto-save
+```
+
+---
+
+### Add Exercise:
+
+```text
+Tap "+ Add Exercise"
+   ↓
+Open bottom sheet
+   ↓
+Search/select
+   ↓
+Add to workout
+```
+
+---
+
+## **Flow 6: Finish Workout + Celebration**
+
+```text
+Tap Finish Workout
+   ↓
+Save workout
+   ↓
+Update stats:
+   - total workouts
+   - weekly count
+   - monthly count
+   ↓
+Check milestones:
+   - first workout?
+   - weekly threshold?
+   - monthly threshold?
+   ↓
+Trigger celebration type
+   ↓
+Show summary screen
+   ↓
+Play confetti animation
+   ↓
+Auto-dismiss
+   ↓
+Navigate → Home
+```
+
+---
+
+## **Flow 7: Custom Exercise**
+
+```text
+Add Custom Exercise
+   ↓
+Enter name
+   ↓
+Select tracking type
+   ↓
+Save
+   ↓
+Available in library
+```
+
+---
+
+## **Flow 8: Progress**
+
+```text
+Open Progress Screen
+   ↓
+Select exercise
+   ↓
+View graph + history
+```
+
+---
+
+# **5. Data Model**
+
+```ts
+UserProfile
+- age
+- goal
+- environment
+- equipment
+
+Exercises (static + custom)
+- id
+- name
+- category
+- trackingType
+- image
+- isCustom
+
+Workouts
+- id
+- date
+
+WorkoutExercises
+- id
+- workout_id
+- exercise_id
+
+Sets
+- id
+- workout_exercise_id
+- weight (optional)
+- reps
+```
+
+---
+
+# **6. State Management**
+
+**Global State:**
+
+```ts
+- userProfile
+- currentWorkout
+- exercises
+- celebrationState
+```
+
+---
+
+# **7. Design Requirements**
+
+## **Style**
+
+* Dark mode default
+* Futuristic minimal UI
+* Card-based layout
+
+## **Colors**
+
+* Background: near black
+* Accent: blue/cyan
+* Optional: subtle purple
+
+## **Icons**
+
+* Line icons only
+* No real images
+* Consistent style
+
+## **Animations**
+
+* Subtle transitions
+* Confetti only for milestones
+
+---
+
+# **8. Performance Constraints**
+
+* Fully offline
+* No API calls
+* Fast interactions (<2s)
+* Lightweight assets (icons only)
+
+---
+
+# **9. Success Criteria**
+
+* User can log a workout in under 2 minutes
+* Minimal friction in adding sets
+* Clear progress visibility
+* Motivating but non-intrusive feedback
