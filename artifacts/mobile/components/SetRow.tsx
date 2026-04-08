@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -19,14 +19,40 @@ interface Props {
   onDelete: () => void;
 }
 
+function weightToString(w?: number): string {
+  if (w == null || Number.isNaN(w)) return "";
+  return String(w);
+}
+
 export default function SetRow({ set, index, trackingType, onUpdate, onDelete }: Props) {
-  const handleWeightChange = useCallback(
-    (v: string) => {
-      const num = parseFloat(v);
-      onUpdate({ weight: isNaN(num) ? undefined : num });
-    },
-    [onUpdate]
-  );
+  const [weightText, setWeightText] = useState(() => weightToString(set.weight));
+
+  useEffect(() => {
+    setWeightText(weightToString(set.weight));
+  }, [set.id, set.weight]);
+
+  const handleWeightChange = useCallback((v: string) => {
+    const n = v.replace(",", ".");
+    if (n !== "" && !/^(\d*\.?\d*)$/.test(n)) return;
+    setWeightText(n);
+  }, []);
+
+  const commitWeight = useCallback(() => {
+    const raw = weightText.trim().replace(",", ".");
+    if (raw === "" || raw === ".") {
+      onUpdate({ weight: undefined });
+      setWeightText("");
+      return;
+    }
+    const num = parseFloat(raw);
+    if (Number.isNaN(num)) {
+      onUpdate({ weight: undefined });
+      setWeightText("");
+      return;
+    }
+    onUpdate({ weight: num });
+    setWeightText(weightToString(num));
+  }, [onUpdate, weightText]);
 
   const handleRepsChange = useCallback(
     (v: string) => {
@@ -51,8 +77,9 @@ export default function SetRow({ set, index, trackingType, onUpdate, onDelete }:
         <View style={styles.inputGroup}>
           <TextInput
             style={styles.input}
-            value={set.weight != null ? String(set.weight) : ""}
+            value={weightText}
             onChangeText={handleWeightChange}
+            onBlur={commitWeight}
             keyboardType="decimal-pad"
             placeholder="kg"
             placeholderTextColor={Colors.textMuted}

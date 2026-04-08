@@ -14,7 +14,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
-import { UserProfile, useWorkout } from "@/contexts/WorkoutContext";
+import { UserGender, UserProfile, useWorkout } from "@/contexts/WorkoutContext";
+
+const GENDERS: { id: UserGender; label: string }[] = [
+  { id: "male", label: "Male" },
+  { id: "female", label: "Female" },
+  { id: "other", label: "Other" },
+  { id: "prefer_not_say", label: "Prefer not to say" },
+];
 
 const GOALS = [
   { id: "strength", label: "Strength", desc: "Lift heavier", icon: "zap" },
@@ -33,16 +40,30 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
   const [age, setAge] = useState("");
+  const [gender, setGender] = useState<UserGender | null>(null);
+  const [heightCm, setHeightCm] = useState("");
+  const [weightKg, setWeightKg] = useState("");
   const [goal, setGoal] = useState<UserProfile["goal"] | null>(null);
   const [environment, setEnvironment] = useState<UserProfile["environment"] | null>(null);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
+  const heightNum = parseFloat(heightCm.replace(",", "."));
+  const weightNum = parseFloat(weightKg.replace(",", "."));
+
   const canNext =
-    step === 0 ? age.length > 0 && parseInt(age) > 0 :
-    step === 1 ? goal !== null :
-    environment !== null;
+    step === 0
+      ? age.length > 0 &&
+        parseInt(age, 10) > 0 &&
+        gender !== null &&
+        !Number.isNaN(heightNum) &&
+        heightNum > 0 &&
+        !Number.isNaN(weightNum) &&
+        weightNum > 0
+      : step === 1
+        ? goal !== null
+        : environment !== null;
 
   const handleNext = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -51,14 +72,17 @@ export default function OnboardingScreen() {
     } else {
       await saveProfile({
         age,
+        gender: gender!,
+        heightCm: heightCm.trim().replace(",", "."),
+        weightKg: weightKg.trim().replace(",", "."),
         goal: goal!,
         environment: environment!,
       });
-      router.replace("/(tabs)/");
+      router.replace("/(tabs)");
     }
   };
 
-  const STEPS = ["Your Age", "Your Goal", "Your Setup"];
+  const STEPS = ["About You", "Your Goal", "Your Setup"];
 
   return (
     <View style={[styles.container, { paddingTop: topPad, paddingBottom: botPad }]}>
@@ -82,18 +106,71 @@ export default function OnboardingScreen() {
         <Text style={styles.heading}>{STEPS[step]}</Text>
 
         {step === 0 && (
-          <View style={styles.ageContainer}>
-            <TextInput
-              style={styles.ageInput}
-              value={age}
-              onChangeText={setAge}
-              keyboardType="number-pad"
-              placeholder="25"
-              placeholderTextColor={Colors.textMuted}
-              maxLength={3}
-              autoFocus
-            />
-            <Text style={styles.ageUnit}>years old</Text>
+          <View style={styles.aboutBlock}>
+            <View style={styles.ageContainer}>
+              <TextInput
+                style={styles.ageInput}
+                value={age}
+                onChangeText={setAge}
+                keyboardType="number-pad"
+                placeholder="25"
+                placeholderTextColor={Colors.textMuted}
+                maxLength={3}
+                autoFocus
+              />
+              <Text style={styles.ageUnit}>years old</Text>
+            </View>
+
+            <Text style={styles.subheading}>Gender</Text>
+            <View style={styles.genderGrid}>
+              {GENDERS.map((g) => (
+                <TouchableOpacity
+                  key={g.id}
+                  style={[styles.genderChip, gender === g.id && styles.genderChipActive]}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setGender(g.id);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.genderChipText, gender === g.id && styles.genderChipTextActive]}>
+                    {g.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.subheading}>Height</Text>
+            <View style={styles.metricRow}>
+              <TextInput
+                style={styles.metricInput}
+                value={heightCm}
+                onChangeText={(t) => {
+                  const n = t.replace(",", ".");
+                  if (n === "" || /^(\d*\.?\d*)$/.test(n)) setHeightCm(n);
+                }}
+                keyboardType="decimal-pad"
+                placeholder="175"
+                placeholderTextColor={Colors.textMuted}
+              />
+              <Text style={styles.metricUnit}>cm</Text>
+            </View>
+
+            <Text style={styles.subheading}>Weight</Text>
+            <View style={styles.metricRow}>
+              <TextInput
+                style={styles.metricInput}
+                value={weightKg}
+                onChangeText={(t) => {
+                  const n = t.replace(",", ".");
+                  if (n === "" || /^(\d*\.?\d*)$/.test(n)) setWeightKg(n);
+                }}
+                keyboardType="decimal-pad"
+                placeholder="70"
+                placeholderTextColor={Colors.textMuted}
+              />
+              <Text style={styles.metricUnit}>kg</Text>
+            </View>
           </View>
         )}
 
@@ -192,10 +269,73 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginBottom: 40,
   },
+  aboutBlock: {
+    gap: 8,
+    marginTop: 8,
+    paddingBottom: 8,
+  },
+  subheading: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: Colors.textMuted,
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  genderGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  genderChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: Colors.card,
+    borderWidth: 2,
+    borderColor: Colors.border,
+  },
+  genderChipActive: {
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(0,212,255,0.08)",
+  },
+  genderChipText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: Colors.textSecondary,
+  },
+  genderChipTextActive: {
+    color: Colors.accent,
+  },
+  metricRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 16,
+    height: 52,
+  },
+  metricInput: {
+    flex: 1,
+    fontSize: 22,
+    fontWeight: "700",
+    color: Colors.textPrimary,
+    padding: 0,
+  },
+  metricUnit: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: Colors.textMuted,
+    minWidth: 28,
+  },
   ageContainer: {
     alignItems: "center",
     gap: 12,
-    marginTop: 20,
+    marginTop: 12,
   },
   ageInput: {
     fontSize: 72,

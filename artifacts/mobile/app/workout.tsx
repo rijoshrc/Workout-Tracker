@@ -3,7 +3,6 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,21 +11,24 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AppDialog from "@/components/AppDialog";
+import ExercisePickerSheet from "@/components/ExercisePickerSheet";
+import WorkoutExerciseCard from "@/components/WorkoutExerciseCard";
 import Colors from "@/constants/colors";
 import { useWorkout } from "@/contexts/WorkoutContext";
-import WorkoutExerciseCard from "@/components/WorkoutExerciseCard";
-import ExercisePickerSheet from "@/components/ExercisePickerSheet";
 
 export default function WorkoutScreen() {
   const { currentWorkout, addExerciseToWorkout, finishWorkout, discardWorkout } = useWorkout();
   const insets = useSafeAreaInsets();
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [emptyWorkoutDialogOpen, setEmptyWorkoutDialogOpen] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   if (!currentWorkout) {
-    router.replace("/(tabs)/");
+    router.replace("/(tabs)");
     return null;
   }
 
@@ -34,22 +36,17 @@ export default function WorkoutScreen() {
 
   const handleFinish = () => {
     if (currentWorkout.exercises.length === 0) {
-      Alert.alert("Empty Workout", "Add at least one exercise before finishing.");
+      setEmptyWorkoutDialogOpen(true);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    finishWorkout().then(() => router.replace("/(tabs)/"));
+    finishWorkout().then(() => router.replace("/(tabs)"));
   };
 
-  const handleDiscard = () => {
-    Alert.alert("Discard Workout?", "This workout will not be saved.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: () => { discardWorkout(); router.replace("/(tabs)/"); },
-      },
-    ]);
+  const confirmDiscard = () => {
+    setDiscardDialogOpen(false);
+    discardWorkout();
+    router.replace("/(tabs)");
   };
 
   const startedAt = new Date(currentWorkout.date);
@@ -57,9 +54,31 @@ export default function WorkoutScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
+      <AppDialog
+        visible={discardDialogOpen}
+        title="Discard workout?"
+        message="Your exercises and sets will not be saved."
+        icon="x-circle"
+        secondaryLabel="Cancel"
+        primaryLabel="Discard"
+        primaryDestructive
+        onSecondary={() => setDiscardDialogOpen(false)}
+        onPrimary={confirmDiscard}
+        onRequestClose={() => setDiscardDialogOpen(false)}
+      />
+      <AppDialog
+        visible={emptyWorkoutDialogOpen}
+        title="Add an exercise"
+        message="Add at least one exercise before you finish this workout."
+        icon="info"
+        primaryLabel="OK"
+        onPrimary={() => setEmptyWorkoutDialogOpen(false)}
+        onRequestClose={() => setEmptyWorkoutDialogOpen(false)}
+      />
+
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleDiscard} style={styles.headerBtn}>
+        <TouchableOpacity onPress={() => setDiscardDialogOpen(true)} style={styles.headerBtn}>
           <Feather name="x" size={22} color={Colors.textSecondary} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
@@ -147,10 +166,12 @@ const styles = StyleSheet.create({
   finishBtn: {
     backgroundColor: Colors.accent,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 10,
-    width: 44,
+    minWidth: 76,
     alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   finishBtnText: {
     fontSize: 13,

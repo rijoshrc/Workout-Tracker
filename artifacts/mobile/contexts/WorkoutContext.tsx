@@ -40,11 +40,31 @@ export interface Workout {
   completed: boolean;
 }
 
+export type UserGender = "male" | "female" | "other" | "prefer_not_say";
+
 export interface UserProfile {
   age: string;
+  gender: UserGender;
+  /** Height in centimeters (string for form input, e.g. "175" or "175.5") */
+  heightCm: string;
+  /** Weight in kilograms */
+  weightKg: string;
   goal: "strength" | "muscle" | "fat_loss";
   environment: "gym" | "home" | "bodyweight";
   equipment?: string[];
+}
+
+function normalizeProfile(raw: Partial<UserProfile> | null): UserProfile | null {
+  if (!raw) return null;
+  return {
+    age: raw.age ?? "",
+    gender: raw.gender ?? "prefer_not_say",
+    heightCm: raw.heightCm ?? "",
+    weightKg: raw.weightKg ?? "",
+    goal: raw.goal ?? "strength",
+    environment: raw.environment ?? "gym",
+    equipment: raw.equipment,
+  };
 }
 
 export interface CelebrationState {
@@ -159,7 +179,7 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem(KEYS.workouts),
           AsyncStorage.getItem(KEYS.customExercises),
         ]);
-        if (profileRaw) setProfile(JSON.parse(profileRaw));
+        if (profileRaw) setProfile(normalizeProfile(JSON.parse(profileRaw)));
         if (workoutsRaw) setWorkouts(JSON.parse(workoutsRaw));
         if (customRaw) setCustomExercises(JSON.parse(customRaw));
       } catch (_) {}
@@ -169,9 +189,10 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const saveProfile = useCallback(async (p: UserProfile) => {
-    setProfile(p);
-    await AsyncStorage.setItem(KEYS.profile, JSON.stringify(p));
-  }, []);
+    const merged = normalizeProfile({ ...(profile ?? {}), ...p })!;
+    setProfile(merged);
+    await AsyncStorage.setItem(KEYS.profile, JSON.stringify(merged));
+  }, [profile]);
 
   const saveWorkouts = useCallback(async (ws: Workout[]) => {
     setWorkouts(ws);

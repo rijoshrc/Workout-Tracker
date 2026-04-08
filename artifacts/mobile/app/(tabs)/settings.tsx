@@ -1,9 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { ComponentProps, useEffect, useState } from "react";
 import {
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,8 +12,16 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AppDialog from "@/components/AppDialog";
 import Colors from "@/constants/colors";
-import { UserProfile, useWorkout } from "@/contexts/WorkoutContext";
+import { UserGender, UserProfile, useWorkout } from "@/contexts/WorkoutContext";
+
+const GENDERS: { id: UserGender; label: string }[] = [
+  { id: "male", label: "Male" },
+  { id: "female", label: "Female" },
+  { id: "other", label: "Other" },
+  { id: "prefer_not_say", label: "Prefer not to say" },
+];
 
 const GOALS = [
   { id: "strength", label: "Strength" },
@@ -35,60 +42,124 @@ export default function SettingsScreen() {
   const botPad = Platform.OS === "web" ? 34 : insets.bottom + 84;
 
   const [editAge, setEditAge] = useState(profile?.age ?? "");
+  const [editGender, setEditGender] = useState<UserGender>(profile?.gender ?? "prefer_not_say");
+  const [editHeight, setEditHeight] = useState(profile?.heightCm ?? "");
+  const [editWeight, setEditWeight] = useState(profile?.weightKg ?? "");
   const [editGoal, setEditGoal] = useState<UserProfile["goal"]>(profile?.goal ?? "strength");
   const [editEnv, setEditEnv] = useState<UserProfile["environment"]>(profile?.environment ?? "gym");
   const [saving, setSaving] = useState(false);
 
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [infoDialog, setInfoDialog] = useState<{ title: string; message: string; icon?: "check" | "info" } | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setEditAge(profile.age);
+    setEditGender(profile.gender);
+    setEditHeight(profile.heightCm);
+    setEditWeight(profile.weightKg);
+    setEditGoal(profile.goal);
+    setEditEnv(profile.environment);
+  }, [profile]);
+
   const handleSaveProfile = async () => {
     if (!editAge.trim()) return;
+    const h = parseFloat(editHeight.replace(",", "."));
+    const w = parseFloat(editWeight.replace(",", "."));
+    if (Number.isNaN(h) || h <= 0 || Number.isNaN(w) || w <= 0) {
+      setInfoDialog({
+        title: "Check your stats",
+        message: "Enter a valid height (cm) and weight (kg) greater than zero.",
+        icon: "info",
+      });
+      return;
+    }
     setSaving(true);
-    await saveProfile({ age: editAge, goal: editGoal, environment: editEnv });
+    await saveProfile({
+      age: editAge.trim(),
+      gender: editGender,
+      heightCm: editHeight.trim().replace(",", "."),
+      weightKg: editWeight.trim().replace(",", "."),
+      goal: editGoal,
+      environment: editEnv,
+    });
     setSaving(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert("Saved", "Profile updated successfully.");
+    setInfoDialog({
+      title: "Profile saved",
+      message: "Your details were updated successfully.",
+      icon: "check",
+    });
   };
 
   const handleExport = async () => {
     const data = exportData();
     if (Platform.OS === "web") {
-      Alert.alert("Export", "Scan the QR code with Expo Go to use your app on device, where export is supported.");
+      setInfoDialog({
+        title: "Export on device",
+        message:
+          "Scan the QR code with Expo Go to use your app on a phone or tablet, where sharing the export file is supported.",
+        icon: "info",
+      });
       return;
     }
     try {
-      const FileSystem = await import("expo-file-system");
+      const FileSystem = await import("expo-file-system/legacy");
       const Sharing = await import("expo-sharing");
-      const path = FileSystem.documentDirectory + "workout_data.json";
+      const docDir = FileSystem.documentDirectory;
+      if (!docDir) {
+        throw new Error("No document directory");
+      }
+      const path = docDir + "workout_data.json";
       await FileSystem.writeAsStringAsync(path, data, { encoding: FileSystem.EncodingType.UTF8 });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(path, { mimeType: "application/json" });
       } else {
-        Alert.alert("Exported", `Data saved to ${path}`);
+        setInfoDialog({
+          title: "Exported",
+          message: `Data saved to ${path}`,
+          icon: "check",
+        });
       }
     } catch (_) {
-      Alert.alert("Error", "Could not export data.");
+      setInfoDialog({
+        title: "Export failed",
+        message: "Could not export data. Please try again.",
+        icon: "info",
+      });
     }
   };
 
-  const handleReset = () => {
-    Alert.alert(
-      "Reset App",
-      "This will permanently delete all your workouts, exercises, and profile data. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Reset Everything",
-          style: "destructive",
-          onPress: async () => {
-            await resetApp();
-            router.replace("/onboarding");
-          },
-        },
-      ]
-    );
+  const confirmReset = async () => {
+    setResetDialogOpen(false);
+    await resetApp();
+    router.replace("/onboarding");
   };
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
+      <AppDialog
+        visible={resetDialogOpen}
+        title="Reset everything?"
+        message="This will permanently delete all workouts, exercises, and profile data. This cannot be undone."
+        icon="trash-2"
+        secondaryLabel="Cancel"
+        primaryLabel="Reset everything"
+        primaryDestructive
+        onSecondary={() => setResetDialogOpen(false)}
+        onPrimary={confirmReset}
+        onRequestClose={() => setResetDialogOpen(false)}
+      />
+      <AppDialog
+        visible={infoDialog !== null}
+        title={infoDialog?.title ?? ""}
+        message={infoDialog?.message ?? ""}
+        icon={infoDialog?.icon === "check" ? "check-circle" : "info"}
+        primaryLabel="OK"
+        onPrimary={() => setInfoDialog(null)}
+        onRequestClose={() => setInfoDialog(null)}
+      />
+
       <Text style={styles.heading}>Settings</Text>
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: botPad }]}
@@ -115,6 +186,47 @@ export default function SettingsScreen() {
             onChangeText={setEditAge}
             keyboardType="number-pad"
             placeholder="Your age"
+            placeholderTextColor={Colors.textMuted}
+          />
+
+          <Text style={styles.fieldLabel}>Gender</Text>
+          <View style={styles.optionRow}>
+            {GENDERS.map((g) => (
+              <TouchableOpacity
+                key={g.id}
+                style={[styles.optionBtn, editGender === g.id && styles.optionBtnActive]}
+                onPress={() => setEditGender(g.id)}
+              >
+                <Text style={[styles.optionBtnText, editGender === g.id && styles.optionBtnTextActive]}>
+                  {g.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.fieldLabel}>Height (cm)</Text>
+          <TextInput
+            style={styles.textInput}
+            value={editHeight}
+            onChangeText={(t) => {
+              const n = t.replace(",", ".");
+              if (n === "" || /^(\d*\.?\d*)$/.test(n)) setEditHeight(n);
+            }}
+            keyboardType="decimal-pad"
+            placeholder="175"
+            placeholderTextColor={Colors.textMuted}
+          />
+
+          <Text style={styles.fieldLabel}>Weight (kg)</Text>
+          <TextInput
+            style={styles.textInput}
+            value={editWeight}
+            onChangeText={(t) => {
+              const n = t.replace(",", ".");
+              if (n === "" || /^(\d*\.?\d*)$/.test(n)) setEditWeight(n);
+            }}
+            keyboardType="decimal-pad"
+            placeholder="70"
             placeholderTextColor={Colors.textMuted}
           />
 
@@ -157,7 +269,7 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Data</Text>
           <SettingRow icon="download" label="Export Data" sub="Export as JSON" onPress={handleExport} color={Colors.accent} />
-          <SettingRow icon="trash-2" label="Reset App" sub="Delete all data" onPress={handleReset} color={Colors.error} />
+          <SettingRow icon="trash-2" label="Reset App" sub="Delete all data" onPress={() => setResetDialogOpen(true)} color={Colors.error} />
         </View>
 
         {/* App info */}
@@ -174,7 +286,10 @@ function StatItem({ label, value, sub }: { label: string; value: string; sub?: s
   return (
     <View style={statStyles.item}>
       <Text style={statStyles.value}>{value}</Text>
-      <Text style={statStyles.label}>{label}{sub ? ` (${sub})` : ""}</Text>
+      <Text style={statStyles.label}>
+        {label}
+        {sub ? ` (${sub})` : ""}
+      </Text>
     </View>
   );
 }
@@ -195,7 +310,7 @@ function SettingRow({
   return (
     <TouchableOpacity style={rowStyles.row} onPress={onPress} activeOpacity={0.7}>
       <View style={[rowStyles.icon, { backgroundColor: `${color}18` }]}>
-        <Feather name={icon as any} size={18} color={color} />
+        <Feather name={icon as ComponentProps<typeof Feather>["name"]} size={18} color={color} />
       </View>
       <View style={rowStyles.info}>
         <Text style={[rowStyles.label, { color }]}>{label}</Text>
