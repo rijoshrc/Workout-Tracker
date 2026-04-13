@@ -1,4 +1,4 @@
-# Workout Tracker
+# Reptr
 
 A simple app for logging strength and cardio sessions, seeing progress over time, and staying on track with goals.
 

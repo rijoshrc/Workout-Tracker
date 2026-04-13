@@ -274,7 +274,7 @@ export default function SettingsScreen() {
 
         {/* App info */}
         <View style={styles.appInfo}>
-          <Text style={styles.appInfoText}>Workout Tracker · v1.0</Text>
+          <Text style={styles.appInfoText}>Reptr · v1.0</Text>
           <Text style={styles.appInfoText}>Offline · No account required</Text>
         </View>
       </ScrollView>

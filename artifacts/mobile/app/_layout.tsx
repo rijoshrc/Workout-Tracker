@@ -9,10 +9,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import AppSplash from "@/components/AppSplash";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { WorkoutProvider, useWorkout } from "@/contexts/WorkoutContext";
 
@@ -24,21 +27,24 @@ function NavigationRoot() {
   const { isLoaded } = useWorkout();
 
   useEffect(() => {
-    if (isLoaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [isLoaded]);
-
-  if (!isLoaded) return null;
+    void SplashScreen.hideAsync();
+  }, []);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-      <Stack.Screen name="workout" options={{ headerShown: false, gestureEnabled: false }} />
-      <Stack.Screen name="history/[id]" options={{ headerShown: false }} />
-    </Stack>
+    <View style={{ flex: 1 }}>
+      {!isLoaded && <AppSplash />}
+      {isLoaded && (
+        <Animated.View entering={FadeIn.duration(360)} style={{ flex: 1 }}>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="workout" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="history/[id]" options={{ headerShown: false }} />
+          </Stack>
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
