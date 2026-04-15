@@ -12,13 +12,21 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppDialog from "@/components/AppDialog";
+import ConfettiCelebration from "@/components/ConfettiCelebration";
 import ExercisePickerSheet from "@/components/ExercisePickerSheet";
 import WorkoutExerciseCard from "@/components/WorkoutExerciseCard";
 import Colors from "@/constants/colors";
 import { useWorkout } from "@/contexts/WorkoutContext";
 
 export default function WorkoutScreen() {
-  const { currentWorkout, addExerciseToWorkout, finishWorkout, discardWorkout } = useWorkout();
+  const {
+    currentWorkout,
+    addExerciseToWorkout,
+    finishWorkout,
+    discardWorkout,
+    celebration,
+    dismissCelebration,
+  } = useWorkout();
   const insets = useSafeAreaInsets();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
@@ -54,6 +62,12 @@ export default function WorkoutScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
+      <ConfettiCelebration
+        visible={celebration.type === "progress"}
+        message={celebration.message}
+        onDismiss={dismissCelebration}
+        variant="compact"
+      />
       <AppDialog
         visible={discardDialogOpen}
         title="Discard workout?"

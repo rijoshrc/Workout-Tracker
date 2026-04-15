@@ -17,7 +17,16 @@ import ConfettiCelebration from "@/components/ConfettiCelebration";
 import { useWorkout } from "@/contexts/WorkoutContext";
 
 export default function HomeScreen() {
-  const { workouts, profile, startWorkout, continueLastWorkout, celebration, dismissCelebration } = useWorkout();
+  const {
+    workouts,
+    profile,
+    exerciseGroups,
+    startWorkout,
+    startWorkoutFromGroup,
+    continueLastWorkout,
+    celebration,
+    dismissCelebration,
+  } = useWorkout();
   const insets = useSafeAreaInsets();
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -81,9 +90,10 @@ export default function HomeScreen() {
   return (
     <View style={[styles.container]}>
       <ConfettiCelebration
-        visible={celebration.type !== null}
+        visible={celebration.type !== null && celebration.type !== "progress"}
         message={celebration.message}
         onDismiss={dismissCelebration}
+        variant="full"
       />
 
       <ScrollView
@@ -141,6 +151,47 @@ export default function HomeScreen() {
             <Text style={styles.secondaryBtnText}>Continue Last Workout</Text>
           </TouchableOpacity>
         )}
+
+        <View style={styles.section}>
+          <View style={styles.routineSectionHeader}>
+            <Text style={styles.routineSectionTitle}>My groups</Text>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push("/routines");
+              }}
+              hitSlop={8}
+            >
+              <Text style={styles.manageLink}>Manage</Text>
+            </TouchableOpacity>
+          </View>
+          {exerciseGroups.length === 0 ? (
+            <Text style={styles.routineEmpty}>
+              Create a group with your exercises, then start it here whenever you train.
+            </Text>
+          ) : (
+            exerciseGroups.slice(0, 5).map((g) => (
+              <View key={g.id} style={styles.routineRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.routineTitle}>{g.title}</Text>
+                  <Text style={styles.routineMeta}>{g.exercises.length} exercises</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.routineStart}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    startWorkoutFromGroup(g.id);
+                    router.push("/workout");
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Feather name="play" size={16} color={Colors.bg} />
+                  <Text style={styles.routineStartText}>Start</Text>
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
 
         {/* Recent workouts */}
         {completedWorkouts.length > 0 && (
@@ -342,6 +393,63 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 2,
+  },
+  routineSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  manageLink: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: Colors.accent,
+  },
+  routineEmpty: {
+    fontSize: 14,
+    color: Colors.textMuted,
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  routineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  routineTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: Colors.textPrimary,
+  },
+  routineMeta: {
+    fontSize: 12,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  routineStart: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: Colors.accent,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  routineStartText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: Colors.bg,
+  },
+  routineSectionTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: Colors.textPrimary,
   },
   sectionTitle: {
     fontSize: 16,

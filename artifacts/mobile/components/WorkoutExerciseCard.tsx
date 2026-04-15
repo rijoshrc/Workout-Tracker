@@ -8,20 +8,29 @@ import {
   View,
 } from "react-native";
 import Colors from "@/constants/colors";
-import { WorkoutExercise, useWorkout } from "@/contexts/WorkoutContext";
 import SetRow from "@/components/SetRow";
+import { WorkoutExercise, useWorkout } from "@/contexts/WorkoutContext";
 
 interface Props {
   workoutExercise: WorkoutExercise;
 }
 
 export default function WorkoutExerciseCard({ workoutExercise }: Props) {
-  const { getExerciseById, addSet, updateSet, deleteSet, repeatLastSet, removeExerciseFromWorkout, getPreviousSets } =
-    useWorkout();
+  const {
+    getExerciseById,
+    addSet,
+    updateSet,
+    deleteSet,
+    repeatLastSet,
+    removeExerciseFromWorkout,
+    getPreviousSets,
+    checkSetProgress,
+  } = useWorkout();
   const exercise = getExerciseById(workoutExercise.exerciseId);
   const [collapsed, setCollapsed] = useState(false);
 
   const prevSets = getPreviousSets(workoutExercise.exerciseId);
+  const showLastSessionColumns = prevSets.length > 0;
 
   const handleAddSet = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -42,7 +51,6 @@ export default function WorkoutExerciseCard({ workoutExercise }: Props) {
 
   return (
     <View style={styles.card}>
-      {/* Card header */}
       <TouchableOpacity style={styles.header} onPress={() => setCollapsed((c) => !c)} activeOpacity={0.7}>
         <View style={styles.headerLeft}>
           <View style={styles.exerciseIcon}>
@@ -52,7 +60,7 @@ export default function WorkoutExerciseCard({ workoutExercise }: Props) {
             <Text style={styles.exerciseName}>{exercise.name}</Text>
             <Text style={styles.exerciseMeta}>
               {exercise.category} · {workoutExercise.sets.length} sets
-              {prevSets.length > 0 && ` · prev ${prevSets.length} sets`}
+              {prevSets.length > 0 && ` · last session ${prevSets.length} sets`}
             </Text>
           </View>
         </View>
@@ -70,23 +78,30 @@ export default function WorkoutExerciseCard({ workoutExercise }: Props) {
 
       {!collapsed && (
         <>
-          {/* Column headers */}
           {workoutExercise.sets.length > 0 && (
             <View style={styles.colHeaders}>
-              <View style={{ width: 26 }} />
+              <View style={{ width: 24 }} />
+              {showLastSessionColumns && exercise.trackingType === "weight_reps" && (
+                <Text style={[styles.colHeader, { flex: 0.85 }]}>Last kg</Text>
+              )}
               {exercise.trackingType === "weight_reps" && (
-                <Text style={[styles.colHeader, { flex: 1 }]}>Weight</Text>
+                <Text style={[styles.colHeader, { flex: 1 }]}>kg</Text>
+              )}
+              {showLastSessionColumns && (
+                <Text style={[styles.colHeader, { flex: exercise.trackingType === "weight_reps" ? 0.75 : 1 }]}>
+                  Last reps
+                </Text>
               )}
               <Text style={[styles.colHeader, { flex: 1 }]}>Reps</Text>
-              <View style={{ width: 24 }} />
+              <View style={{ width: 22 }} />
             </View>
           )}
 
-          {/* Previous sets hint */}
           {workoutExercise.sets.length === 0 && prevSets.length > 0 && (
             <View style={styles.prevHint}>
               <Text style={styles.prevHintText}>
-                Last: {prevSets.map((s) =>
+                Last:{" "}
+                {prevSets.map((s) =>
                   exercise.trackingType === "weight_reps"
                     ? `${s.weight ?? "?"}kg × ${s.reps}`
                     : `${s.reps} reps`
@@ -95,7 +110,6 @@ export default function WorkoutExerciseCard({ workoutExercise }: Props) {
             </View>
           )}
 
-          {/* Sets */}
           <View style={styles.setsContainer}>
             {workoutExercise.sets.map((s, i) => (
               <SetRow
@@ -103,13 +117,17 @@ export default function WorkoutExerciseCard({ workoutExercise }: Props) {
                 set={s}
                 index={i}
                 trackingType={exercise.trackingType}
+                showLastSessionColumns={showLastSessionColumns}
+                prevSet={prevSets[i]}
                 onUpdate={(data) => updateSet(workoutExercise.id, s.id, data)}
                 onDelete={() => deleteSet(workoutExercise.id, s.id)}
+                onProgressCommitted={() => {
+                  requestAnimationFrame(() => checkSetProgress(workoutExercise.id, s.id));
+                }}
               />
             ))}
           </View>
 
-          {/* Actions */}
           <View style={styles.actions}>
             <TouchableOpacity style={styles.addSetBtn} onPress={handleAddSet} activeOpacity={0.7}>
               <Feather name="plus" size={15} color={Colors.accent} />
@@ -174,16 +192,17 @@ const styles = StyleSheet.create({
   },
   colHeaders: {
     flexDirection: "row",
-    paddingHorizontal: 14,
-    gap: 8,
+    paddingHorizontal: 12,
+    gap: 6,
     marginBottom: 2,
+    alignItems: "center",
   },
   colHeader: {
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: "600",
     color: Colors.textMuted,
     textTransform: "uppercase",
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   prevHint: {
     marginHorizontal: 14,
@@ -197,7 +216,7 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   setsContainer: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
   },
   actions: {
     flexDirection: "row",

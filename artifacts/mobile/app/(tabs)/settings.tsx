@@ -36,7 +36,7 @@ const ENVS = [
 ] as const;
 
 export default function SettingsScreen() {
-  const { profile, saveProfile, resetApp, exportData, workouts, customExercises } = useWorkout();
+  const { profile, saveProfile, resetApp, exportData, workouts, exerciseGroups } = useWorkout();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom + 84;
@@ -171,7 +171,11 @@ export default function SettingsScreen() {
           <Text style={styles.cardTitle}>Stats</Text>
           <View style={styles.statsGrid}>
             <StatItem label="Workouts" value={String(workouts.filter((w) => w.completed).length)} />
-            <StatItem label="Exercises" value={String(customExercises.length)} sub="custom" />
+            <StatItem
+              label="Exercises"
+              value={String(exerciseGroups.reduce((n, g) => n + g.exercises.length, 0))}
+              sub="in your groups"
+            />
           </View>
         </View>
 

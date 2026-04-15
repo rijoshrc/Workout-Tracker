@@ -29,18 +29,32 @@ interface ConfettiPiece {
   size: number;
 }
 
+export type ConfettiVariant = "full" | "compact";
+
 interface Props {
   visible: boolean;
   message: string;
   onDismiss: () => void;
+  /** Compact = fewer particles, shorter animation (per-set progress). */
+  variant?: ConfettiVariant;
 }
 
-export default function ConfettiCelebration({ visible, message, onDismiss }: Props) {
+const PIECE_COUNT_FULL = 40;
+const PIECE_COUNT_COMPACT = 14;
+
+export default function ConfettiCelebration({
+  visible,
+  message,
+  onDismiss,
+  variant = "full",
+}: Props) {
   const pieces = useRef<ConfettiPiece[]>([]);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
+  const targetCount = variant === "compact" ? PIECE_COUNT_COMPACT : PIECE_COUNT_FULL;
+
   if (pieces.current.length === 0) {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < PIECE_COUNT_FULL; i++) {
       pieces.current.push({
         x: new Animated.Value(Math.random() * width),
         y: new Animated.Value(-20),
@@ -53,45 +67,49 @@ export default function ConfettiCelebration({ visible, message, onDismiss }: Pro
   }
 
   const animate = useCallback(() => {
-    pieces.current.forEach((p) => {
+    const active = pieces.current.slice(0, targetCount);
+    active.forEach((p) => {
       p.x.setValue(Math.random() * width);
       p.y.setValue(-20);
       p.rotation.setValue(0);
       p.opacity.setValue(1);
     });
 
+    const fallDuration = variant === "compact" ? 900 : 1400;
+    const fallRandom = variant === "compact" ? 350 : 600;
+
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 200,
+        duration: variant === "compact" ? 120 : 200,
         useNativeDriver: true,
       }),
-      ...pieces.current.map((p) =>
+      ...active.map((p) =>
         Animated.parallel([
           Animated.timing(p.y, {
             toValue: height + 20,
-            duration: 1400 + Math.random() * 600,
+            duration: fallDuration + Math.random() * fallRandom,
             useNativeDriver: true,
           }),
           Animated.timing(p.rotation, {
             toValue: Math.random() * 720 - 360,
-            duration: 1400 + Math.random() * 600,
+            duration: fallDuration + Math.random() * fallRandom,
             useNativeDriver: true,
           }),
           Animated.sequence([
-            Animated.delay(800),
+            Animated.delay(variant === "compact" ? 450 : 800),
             Animated.timing(p.opacity, {
               toValue: 0,
-              duration: 600,
+              duration: variant === "compact" ? 350 : 600,
               useNativeDriver: true,
             }),
           ]),
         ])
       ),
     ]).start(() => {
-      setTimeout(onDismiss, 300);
+      setTimeout(onDismiss, variant === "compact" ? 120 : 300);
     });
-  }, [fadeAnim, onDismiss]);
+  }, [fadeAnim, onDismiss, targetCount, variant]);
 
   useEffect(() => {
     if (visible) {
@@ -103,9 +121,11 @@ export default function ConfettiCelebration({ visible, message, onDismiss }: Pro
 
   if (!visible) return null;
 
+  const activePieces = pieces.current.slice(0, targetCount);
+
   return (
     <Animated.View style={[styles.overlay, { opacity: fadeAnim }]}>
-      {pieces.current.map((p, i) => (
+      {activePieces.map((p, i) => (
         <Animated.View
           key={i}
           style={[
@@ -130,9 +150,13 @@ export default function ConfettiCelebration({ visible, message, onDismiss }: Pro
           ]}
         />
       ))}
-      <TouchableOpacity style={styles.messageBox} onPress={onDismiss} activeOpacity={0.9}>
-        <Text style={styles.emoji}>🎉</Text>
-        <Text style={styles.message}>{message}</Text>
+      <TouchableOpacity
+        style={[styles.messageBox, variant === "compact" && styles.messageBoxCompact]}
+        onPress={onDismiss}
+        activeOpacity={0.9}
+      >
+        <Text style={[styles.emoji, variant === "compact" && styles.emojiCompact]}>🎉</Text>
+        <Text style={[styles.message, variant === "compact" && styles.messageCompact]}>{message}</Text>
         <Text style={styles.sub}>Tap to continue</Text>
       </TouchableOpacity>
     </Animated.View>
@@ -161,15 +185,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  messageBoxCompact: {
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+    borderRadius: 20,
+  },
   emoji: {
     fontSize: 48,
     marginBottom: 12,
+  },
+  emojiCompact: {
+    fontSize: 36,
+    marginBottom: 8,
   },
   message: {
     fontSize: 26,
     fontWeight: "700",
     color: Colors.textPrimary,
     textAlign: "center",
+  },
+  messageCompact: {
+    fontSize: 20,
   },
   sub: {
     marginTop: 12,

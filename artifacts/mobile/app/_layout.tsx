@@ -41,6 +41,7 @@ function NavigationRoot() {
             <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="workout" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="history/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="routines" options={{ headerShown: false }} />
           </Stack>
         </Animated.View>
       )}

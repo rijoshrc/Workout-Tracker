@@ -1,11 +1,22 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Haptics from "expo-haptics";
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
+
+import {
+  LEGACY_EXERCISES_BY_ID,
+  LEGACY_STATIC_EXERCISE_IDS,
+  STATIC_EXERCISES,
+} from "@/data/exercises";
+
+export { STATIC_EXERCISES } from "@/data/exercises";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -18,6 +29,20 @@ export interface Exercise {
   trackingType: TrackingType;
   icon: string;
   isCustom: boolean;
+}
+
+/** One movement inside a user-defined group (reusable routine). */
+export interface GroupExercise {
+  id: string;
+  name: string;
+  trackingType: TrackingType;
+}
+
+/** User-defined group of exercises — used as a reusable routine. */
+export interface CustomExerciseGroup {
+  id: string;
+  title: string;
+  exercises: GroupExercise[];
 }
 
 export interface WorkoutSet {
@@ -45,9 +70,7 @@ export type UserGender = "male" | "female" | "other" | "prefer_not_say";
 export interface UserProfile {
   age: string;
   gender: UserGender;
-  /** Height in centimeters (string for form input, e.g. "175" or "175.5") */
   heightCm: string;
-  /** Weight in kilograms */
   weightKg: string;
   goal: "strength" | "muscle" | "fat_loss";
   environment: "gym" | "home" | "bodyweight";
@@ -68,75 +91,45 @@ function normalizeProfile(raw: Partial<UserProfile> | null): UserProfile | null 
 }
 
 export interface CelebrationState {
-  type: "first" | "weekly" | "monthly" | "complete" | null;
+  type: "first" | "weekly" | "monthly" | "complete" | "progress" | null;
   message: string;
 }
 
-// ─── Static Exercise Library ─────────────────────────────────────────────────
-
-export const STATIC_EXERCISES: Exercise[] = [
-  // Chest
-  { id: "s1", name: "Bench Press", category: "Chest", trackingType: "weight_reps", icon: "activity", isCustom: false },
-  { id: "s2", name: "Incline Bench Press", category: "Chest", trackingType: "weight_reps", icon: "activity", isCustom: false },
-  { id: "s3", name: "Push-Up", category: "Chest", trackingType: "reps_only", icon: "activity", isCustom: false },
-  { id: "s4", name: "Cable Fly", category: "Chest", trackingType: "weight_reps", icon: "activity", isCustom: false },
-  { id: "s5", name: "Dumbbell Fly", category: "Chest", trackingType: "weight_reps", icon: "activity", isCustom: false },
-  // Back
-  { id: "s6", name: "Deadlift", category: "Back", trackingType: "weight_reps", icon: "zap", isCustom: false },
-  { id: "s7", name: "Pull-Up", category: "Back", trackingType: "reps_only", icon: "zap", isCustom: false },
-  { id: "s8", name: "Barbell Row", category: "Back", trackingType: "weight_reps", icon: "zap", isCustom: false },
-  { id: "s9", name: "Lat Pulldown", category: "Back", trackingType: "weight_reps", icon: "zap", isCustom: false },
-  { id: "s10", name: "Seated Cable Row", category: "Back", trackingType: "weight_reps", icon: "zap", isCustom: false },
-  // Legs
-  { id: "s11", name: "Squat", category: "Legs", trackingType: "weight_reps", icon: "trending-up", isCustom: false },
-  { id: "s12", name: "Leg Press", category: "Legs", trackingType: "weight_reps", icon: "trending-up", isCustom: false },
-  { id: "s13", name: "Romanian Deadlift", category: "Legs", trackingType: "weight_reps", icon: "trending-up", isCustom: false },
-  { id: "s14", name: "Leg Curl", category: "Legs", trackingType: "weight_reps", icon: "trending-up", isCustom: false },
-  { id: "s15", name: "Lunges", category: "Legs", trackingType: "weight_reps", icon: "trending-up", isCustom: false },
-  { id: "s16", name: "Calf Raise", category: "Legs", trackingType: "weight_reps", icon: "trending-up", isCustom: false },
-  // Shoulders
-  { id: "s17", name: "Overhead Press", category: "Shoulders", trackingType: "weight_reps", icon: "arrow-up", isCustom: false },
-  { id: "s18", name: "Lateral Raise", category: "Shoulders", trackingType: "weight_reps", icon: "arrow-up", isCustom: false },
-  { id: "s19", name: "Front Raise", category: "Shoulders", trackingType: "weight_reps", icon: "arrow-up", isCustom: false },
-  { id: "s20", name: "Face Pull", category: "Shoulders", trackingType: "weight_reps", icon: "arrow-up", isCustom: false },
-  // Arms
-  { id: "s21", name: "Barbell Curl", category: "Arms", trackingType: "weight_reps", icon: "wind", isCustom: false },
-  { id: "s22", name: "Tricep Dip", category: "Arms", trackingType: "reps_only", icon: "wind", isCustom: false },
-  { id: "s23", name: "Hammer Curl", category: "Arms", trackingType: "weight_reps", icon: "wind", isCustom: false },
-  { id: "s24", name: "Skull Crusher", category: "Arms", trackingType: "weight_reps", icon: "wind", isCustom: false },
-  { id: "s25", name: "Cable Curl", category: "Arms", trackingType: "weight_reps", icon: "wind", isCustom: false },
-  // Core
-  { id: "s26", name: "Plank", category: "Core", trackingType: "reps_only", icon: "shield", isCustom: false },
-  { id: "s27", name: "Crunch", category: "Core", trackingType: "reps_only", icon: "shield", isCustom: false },
-  { id: "s28", name: "Leg Raise", category: "Core", trackingType: "reps_only", icon: "shield", isCustom: false },
-  { id: "s29", name: "Russian Twist", category: "Core", trackingType: "weight_reps", icon: "shield", isCustom: false },
-  // Cardio
-  { id: "s30", name: "Treadmill", category: "Cardio", trackingType: "reps_only", icon: "heart", isCustom: false },
-  { id: "s31", name: "Cycling", category: "Cardio", trackingType: "reps_only", icon: "heart", isCustom: false },
-  { id: "s32", name: "Jump Rope", category: "Cardio", trackingType: "reps_only", icon: "heart", isCustom: false },
-];
-
-// ─── Storage Keys ─────────────────────────────────────────────────────────────
+interface LegacyRoutine {
+  id: string;
+  title: string;
+  exerciseIds: string[];
+}
 
 const KEYS = {
   profile: "wt_profile",
   workouts: "wt_workouts",
   customExercises: "wt_custom_exercises",
+  routines: "wt_routines",
+  exerciseGroups: "wt_exercise_groups",
+  exerciseSlugMigration: "wt_exercise_slug_migration_v1",
 };
-
-// ─── Context ──────────────────────────────────────────────────────────────────
 
 interface WorkoutContextValue {
   profile: UserProfile | null;
   workouts: Workout[];
+  /** User-defined exercise groups (each acts as a reusable routine). */
+  exerciseGroups: CustomExerciseGroup[];
+  /**
+   * Legacy flat custom list — kept only until first migration into `exerciseGroups`;
+   * always empty after migration. Still used for `getExerciseById` resolution of old ids when needed.
+   */
   customExercises: Exercise[];
   allExercises: Exercise[];
+  /** Exercises shown in the “add to workout” sheet (groups only, no built-in catalog). */
+  pickerExercises: Exercise[];
   currentWorkout: Workout | null;
   celebration: CelebrationState;
   isLoaded: boolean;
 
   saveProfile: (p: UserProfile) => Promise<void>;
   startWorkout: () => void;
+  startWorkoutFromGroup: (groupId: string) => void;
   continueLastWorkout: () => void;
   addExerciseToWorkout: (exerciseId: string) => void;
   addSet: (workoutExerciseId: string) => void;
@@ -146,8 +139,14 @@ interface WorkoutContextValue {
   removeExerciseFromWorkout: (workoutExerciseId: string) => void;
   finishWorkout: () => Promise<void>;
   discardWorkout: () => void;
-  addCustomExercise: (name: string, trackingType: TrackingType) => Promise<void>;
+  addExerciseGroup: (title: string, exercises: GroupExercise[]) => void;
+  updateExerciseGroup: (
+    id: string,
+    updates: Partial<Pick<CustomExerciseGroup, "title" | "exercises">>
+  ) => void;
+  deleteExerciseGroup: (id: string) => void;
   dismissCelebration: () => void;
+  checkSetProgress: (workoutExerciseId: string, setId: string) => void;
   exportData: () => string;
   resetApp: () => Promise<void>;
   getExerciseById: (id: string) => Exercise | undefined;
@@ -161,31 +160,172 @@ function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
 }
 
+function migrateWorkoutExerciseIds(workouts: Workout[]): Workout[] {
+  return workouts.map((w) => ({
+    ...w,
+    exercises: w.exercises.map((we) => {
+      const next = LEGACY_STATIC_EXERCISE_IDS[we.exerciseId];
+      return next ? { ...we, exerciseId: next } : we;
+    }),
+  }));
+}
+
+function groupExerciseToExercise(g: CustomExerciseGroup, ge: GroupExercise): Exercise {
+  return {
+    id: ge.id,
+    name: ge.name,
+    category: g.title,
+    trackingType: ge.trackingType,
+    icon: "star",
+    isCustom: true,
+  };
+}
+
+function flattenGroupsToExercises(groups: CustomExerciseGroup[]): Exercise[] {
+  return groups.flatMap((g) => g.exercises.map((ge) => groupExerciseToExercise(g, ge)));
+}
+
+function buildGroupsFromLegacy(
+  legacyRoutines: LegacyRoutine[],
+  flatCustoms: Exercise[],
+  staticList: Exercise[]
+): CustomExerciseGroup[] {
+  const out: CustomExerciseGroup[] = [];
+  if (flatCustoms.length > 0) {
+    out.push({
+      id: generateId(),
+      title: "My exercises",
+      exercises: flatCustoms.map((e) => ({
+        id: e.id,
+        name: e.name,
+        trackingType: e.trackingType,
+      })),
+    });
+  }
+  for (const r of legacyRoutines) {
+    const exercises: GroupExercise[] = [];
+    for (const eid of r.exerciseIds) {
+      const ex =
+        staticList.find((x) => x.id === eid) ||
+        flatCustoms.find((x) => x.id === eid) ||
+        (LEGACY_EXERCISES_BY_ID.find((x) => x.id === eid) as Exercise | undefined);
+      if (ex) {
+        exercises.push({
+          id: ex.id,
+          name: ex.name,
+          trackingType: ex.trackingType,
+        });
+      }
+    }
+    out.push({
+      id: r.id,
+      title: r.title,
+      exercises,
+    });
+  }
+  return out;
+}
+
+function resolveExerciseById(
+  id: string,
+  groups: CustomExerciseGroup[],
+  legacyCustoms: Exercise[],
+  staticList: Exercise[]
+): Exercise | undefined {
+  for (const g of groups) {
+    const ge = g.exercises.find((e) => e.id === id);
+    if (ge) return groupExerciseToExercise(g, ge);
+  }
+  const c = legacyCustoms.find((e) => e.id === id);
+  if (c) return c;
+  const s = staticList.find((e) => e.id === id);
+  if (s) return s;
+  return LEGACY_EXERCISES_BY_ID.find((e) => e.id === id) as Exercise | undefined;
+}
+
 export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [exerciseGroups, setExerciseGroups] = useState<CustomExerciseGroup[]>([]);
   const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
   const [currentWorkout, setCurrentWorkout] = useState<Workout | null>(null);
   const [celebration, setCelebration] = useState<CelebrationState>({ type: null, message: "" });
   const [isLoaded, setIsLoaded] = useState(false);
 
-  const allExercises = [...STATIC_EXERCISES, ...customExercises];
+  const currentWorkoutRef = useRef<Workout | null>(null);
+  const lastProgressCelebrationAt = useRef(0);
+
+  useEffect(() => {
+    currentWorkoutRef.current = currentWorkout;
+  }, [currentWorkout]);
+
+  const staticAsExercise = useMemo(
+    () => STATIC_EXERCISES as unknown as Exercise[],
+    []
+  );
+
+  const pickerExercises = useMemo(
+    () => flattenGroupsToExercises(exerciseGroups),
+    [exerciseGroups]
+  );
+
+  const allExercises = useMemo(() => {
+    const map = new Map<string, Exercise>();
+    for (const e of staticAsExercise) {
+      map.set(e.id, e);
+    }
+    for (const e of customExercises) {
+      map.set(e.id, e);
+    }
+    for (const e of pickerExercises) {
+      map.set(e.id, e);
+    }
+    return Array.from(map.values());
+  }, [staticAsExercise, customExercises, pickerExercises]);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [profileRaw, workoutsRaw, customRaw] = await Promise.all([
-          AsyncStorage.getItem(KEYS.profile),
-          AsyncStorage.getItem(KEYS.workouts),
-          AsyncStorage.getItem(KEYS.customExercises),
-        ]);
+        const [profileRaw, workoutsRaw, customRaw, routinesRaw, groupsRaw, migratedRaw] =
+          await Promise.all([
+            AsyncStorage.getItem(KEYS.profile),
+            AsyncStorage.getItem(KEYS.workouts),
+            AsyncStorage.getItem(KEYS.customExercises),
+            AsyncStorage.getItem(KEYS.routines),
+            AsyncStorage.getItem(KEYS.exerciseGroups),
+            AsyncStorage.getItem(KEYS.exerciseSlugMigration),
+          ]);
         if (profileRaw) setProfile(normalizeProfile(JSON.parse(profileRaw)));
-        if (workoutsRaw) setWorkouts(JSON.parse(workoutsRaw));
-        if (customRaw) setCustomExercises(JSON.parse(customRaw));
+
+        let parsedWorkouts: Workout[] = workoutsRaw ? JSON.parse(workoutsRaw) : [];
+        if (!migratedRaw && Array.isArray(parsedWorkouts)) {
+          parsedWorkouts = migrateWorkoutExerciseIds(parsedWorkouts);
+          await AsyncStorage.setItem(KEYS.workouts, JSON.stringify(parsedWorkouts));
+          await AsyncStorage.setItem(KEYS.exerciseSlugMigration, "1");
+        }
+        setWorkouts(parsedWorkouts);
+
+        const flatCustoms: Exercise[] = customRaw ? JSON.parse(customRaw) : [];
+        let groups: CustomExerciseGroup[] = [];
+        if (groupsRaw) {
+          groups = JSON.parse(groupsRaw) as CustomExerciseGroup[];
+          setCustomExercises([]);
+        } else {
+          const legacyRoutines: LegacyRoutine[] = routinesRaw ? JSON.parse(routinesRaw) : [];
+          groups = buildGroupsFromLegacy(
+            legacyRoutines,
+            flatCustoms,
+            STATIC_EXERCISES as unknown as Exercise[]
+          );
+          await AsyncStorage.setItem(KEYS.exerciseGroups, JSON.stringify(groups));
+          await AsyncStorage.multiRemove([KEYS.routines, KEYS.customExercises]);
+          setCustomExercises([]);
+        }
+        setExerciseGroups(groups);
       } catch (_) {}
       setIsLoaded(true);
     };
-    load();
+    void load();
   }, []);
 
   const saveProfile = useCallback(async (p: UserProfile) => {
@@ -199,6 +339,17 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem(KEYS.workouts, JSON.stringify(ws));
   }, []);
 
+  const persistExerciseGroups = useCallback(
+    (updater: (prev: CustomExerciseGroup[]) => CustomExerciseGroup[]) => {
+      setExerciseGroups((prev) => {
+        const next = updater(prev);
+        void AsyncStorage.setItem(KEYS.exerciseGroups, JSON.stringify(next));
+        return next;
+      });
+    },
+    []
+  );
+
   const startWorkout = useCallback(() => {
     const w: Workout = {
       id: generateId(),
@@ -208,6 +359,25 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     };
     setCurrentWorkout(w);
   }, []);
+
+  const startWorkoutFromGroup = useCallback(
+    (groupId: string) => {
+      const g = exerciseGroups.find((x) => x.id === groupId);
+      if (!g) return;
+      const exercises: WorkoutExercise[] = [];
+      for (const ge of g.exercises) {
+        exercises.push({ id: generateId(), exerciseId: ge.id, sets: [] });
+      }
+      const w: Workout = {
+        id: generateId(),
+        date: new Date().toISOString(),
+        exercises,
+        completed: false,
+      };
+      setCurrentWorkout(w);
+    },
+    [exerciseGroups]
+  );
 
   const continueLastWorkout = useCallback(() => {
     const completed = workouts.filter((w) => w.completed);
@@ -342,6 +512,52 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const checkSetProgress = useCallback(
+    (workoutExerciseId: string, setId: string) => {
+      const cw = currentWorkoutRef.current;
+      if (!cw) return;
+      const we = cw.exercises.find((x) => x.id === workoutExerciseId);
+      if (!we) return;
+      const setIdx = we.sets.findIndex((s) => s.id === setId);
+      if (setIdx < 0) return;
+      const set = we.sets[setIdx];
+      const prevSets = getPreviousSets(we.exerciseId);
+      const prev = prevSets[setIdx];
+      if (!prev) return;
+
+      const ex = resolveExerciseById(we.exerciseId, exerciseGroups, customExercises, staticAsExercise);
+      if (!ex) return;
+
+      let beat = false;
+      let msg = "";
+      if (ex.trackingType === "weight_reps") {
+        const wNow = set.weight;
+        const wPrev = prev.weight;
+        const rNow = set.reps;
+        const rPrev = prev.reps;
+        if (wNow != null && wPrev != null && wNow > wPrev) {
+          beat = true;
+          msg = "Heavier than last session!";
+        } else if (rNow > rPrev) {
+          beat = true;
+          msg = "More reps than last session!";
+        }
+      } else if (set.reps > prev.reps) {
+        beat = true;
+        msg = "More reps than last session!";
+      }
+
+      if (!beat) return;
+
+      const now = Date.now();
+      if (now - lastProgressCelebrationAt.current < 2500) return;
+      lastProgressCelebrationAt.current = now;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setCelebration({ type: "progress", message: msg });
+    },
+    [getPreviousSets, exerciseGroups, customExercises, staticAsExercise]
+  );
+
   const finishWorkout = useCallback(async () => {
     if (!currentWorkout) return;
     const finished: Workout = {
@@ -355,7 +571,6 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     await saveWorkouts(updated);
     setCurrentWorkout(null);
 
-    // Check milestones
     const completedCount = updated.filter((w) => w.completed).length;
     const now = new Date();
     const weekStart = new Date(now);
@@ -384,21 +599,40 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     setCurrentWorkout(null);
   }, []);
 
-  const addCustomExercise = useCallback(
-    async (name: string, trackingType: TrackingType) => {
-      const ex: Exercise = {
-        id: "c" + generateId(),
-        name,
-        category: "Custom",
-        trackingType,
-        icon: "star",
-        isCustom: true,
+  const addExerciseGroup = useCallback(
+    (title: string, exercises: GroupExercise[]) => {
+      const g: CustomExerciseGroup = {
+        id: generateId(),
+        title: title.trim() || "Untitled group",
+        exercises: exercises.map((e) => ({ ...e })),
       };
-      const updated = [...customExercises, ex];
-      setCustomExercises(updated);
-      await AsyncStorage.setItem(KEYS.customExercises, JSON.stringify(updated));
+      persistExerciseGroups((prev) => [...prev, g]);
     },
-    [customExercises]
+    [persistExerciseGroups]
+  );
+
+  const updateExerciseGroup = useCallback(
+    (id: string, updates: Partial<Pick<CustomExerciseGroup, "title" | "exercises">>) => {
+      persistExerciseGroups((prev) =>
+        prev.map((g) =>
+          g.id === id
+            ? {
+                ...g,
+                ...updates,
+                exercises: updates.exercises ? updates.exercises.map((e) => ({ ...e })) : g.exercises,
+              }
+            : g
+        )
+      );
+    },
+    [persistExerciseGroups]
+  );
+
+  const deleteExerciseGroup = useCallback(
+    (id: string) => {
+      persistExerciseGroups((prev) => prev.filter((g) => g.id !== id));
+    },
+    [persistExerciseGroups]
   );
 
   const dismissCelebration = useCallback(() => {
@@ -406,8 +640,8 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const getExerciseById = useCallback(
-    (id: string) => allExercises.find((e) => e.id === id),
-    [allExercises]
+    (id: string) => resolveExerciseById(id, exerciseGroups, customExercises, staticAsExercise),
+    [exerciseGroups, customExercises, staticAsExercise]
   );
 
   const getPersonalBest = useCallback(
@@ -430,21 +664,25 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
 
   const exportData = useCallback((): string => {
     return JSON.stringify(
-      { profile, workouts, customExercises },
+      { profile, workouts, exerciseGroups, customExercises },
       null,
       2
     );
-  }, [profile, workouts, customExercises]);
+  }, [profile, workouts, exerciseGroups, customExercises]);
 
   const resetApp = useCallback(async () => {
     await AsyncStorage.multiRemove([
       KEYS.profile,
       KEYS.workouts,
       KEYS.customExercises,
+      KEYS.routines,
+      KEYS.exerciseGroups,
+      KEYS.exerciseSlugMigration,
     ]);
     setProfile(null);
     setWorkouts([]);
     setCustomExercises([]);
+    setExerciseGroups([]);
     setCurrentWorkout(null);
   }, []);
 
@@ -453,13 +691,16 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       value={{
         profile,
         workouts,
+        exerciseGroups,
         customExercises,
         allExercises,
+        pickerExercises,
         currentWorkout,
         celebration,
         isLoaded,
         saveProfile,
         startWorkout,
+        startWorkoutFromGroup,
         continueLastWorkout,
         addExerciseToWorkout,
         addSet,
@@ -469,8 +710,11 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
         removeExerciseFromWorkout,
         finishWorkout,
         discardWorkout,
-        addCustomExercise,
+        addExerciseGroup,
+        updateExerciseGroup,
+        deleteExerciseGroup,
         dismissCelebration,
+        checkSetProgress,
         exportData,
         resetApp,
         getExerciseById,
